@@ -1,0 +1,10 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>THE HUNT - Envelope kit</title>
+<style>body{font-family:Georgia,serif;margin:20px;color:#2a0711}h1{text-align:center}.g{display:grid;grid-template-columns:1fr 1fr;gap:16px}.e{border:3px double #8a6a22;padding:16px;text-align:center;break-inside:avoid}.e h2{margin:0 0 8px}.e canvas,.e img{margin:auto}button{display:block;margin:12px auto;padding:10px 20px}@media print{button,.n{display:none}}</style></head>
+<body><h1>THE HUNT: Mentalist Edition</h1><p class="n" style="text-align:center">Print this page, cut out each card, seal one inside each numbered envelope (QR facing the front), and hide them in the play area.</p><button onclick="print()">Print</button><div class="g" id="g"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const room=(new URLSearchParams(location.search).get('room')||'').toUpperCase();
+if(!/^[A-Z]{4}$/.test(room)){document.body.innerHTML='<p>Missing room code. Open this page from the lobby.</p>'}else{
+const g=document.getElementById('g');
+[1,2,3,4].forEach(n=>{const d=document.createElement('div');d.className='e';d.innerHTML='<h2>ENVELOPE 0'+n+'</h2><div></div><p>HUNT|'+room+'|'+n+'</p>';g.appendChild(d);new QRCode(d.children[1],{text:'HUNT|'+room+'|'+n,width:200,height:200})});}
+</script></body></html>

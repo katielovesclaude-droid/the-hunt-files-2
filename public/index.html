@@ -1,0 +1,82 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>THE HUNT: Mentalist Edition</title><meta name="theme-color" content="#0c0305"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" type="image/png" href="/icon-192.png"><link rel="apple-touch-icon" href="/icon-180.png">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--gold:#cdb27a;--cream:#eadfc8;--mut:#a89878;--red:#b3121a}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% -10%,#3a0a12,#0a0305 70%) fixed;color:var(--cream);font:16px/1.55 Inter,system-ui,sans-serif;min-height:100vh;padding-top:env(safe-area-inset-top)}
+h1,h2,h3{font-family:'Cormorant Garamond',Georgia,serif;color:var(--gold);margin:.2em 0;letter-spacing:.03em}
+.wrap{max-width:520px;margin:auto;padding:16px 16px 96px}
+.card{background:rgba(0,0,0,.38);border:1px solid rgba(205,178,122,.35);border-radius:14px;padding:14px 16px;margin:12px 0}
+button,input{font:inherit}
+button{background:linear-gradient(#dcc48f,#a98d52);color:#1a0509;border:0;border-radius:10px;padding:12px 16px;font-weight:600;width:100%;margin:6px 0;cursor:pointer}
+button.ghost{background:none;border:1px solid var(--gold);color:var(--gold)}
+input{width:100%;padding:12px;border-radius:10px;border:1px solid rgba(205,178,122,.5);background:rgba(0,0,0,.4);color:var(--cream);margin:6px 0}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#080203;border-top:1px solid var(--gold);padding-bottom:env(safe-area-inset-bottom)}
+nav a{flex:1;text-align:center;padding:12px 2px;font-size:12px;color:var(--mut);cursor:pointer}nav a.on{color:var(--gold);font-weight:600}
+.code{font:700 52px 'Cormorant Garamond',serif;letter-spacing:.25em;text-align:center;color:var(--gold)}
+.bar{display:flex;justify-content:space-between;align-items:center}.timer{font:700 28px 'Cormorant Garamond',serif;color:var(--cream)}
+video{width:100%;border-radius:12px;border:1px solid var(--gold);background:#000}
+.mut{color:var(--mut)}small{color:var(--mut)}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#f1e6cf;color:#2a0711;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;z-index:9;pointer-events:none;max-width:90%}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.hero{display:block;width:100%;border-radius:14px;border:1px solid rgba(205,178,122,.35);box-shadow:0 0 40px rgba(179,18,26,.25)}
+h1,h2,h3{font-weight:700}
+select{width:100%;padding:12px;border-radius:10px;background:#000;color:var(--cream);border:1px solid var(--gold)}summary{color:var(--gold);cursor:pointer;font-weight:600}
+</style></head><body><div id="app"></div><div id="toast"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PH={lobby:'Waiting room',intro:'Briefing',hunt:'The hunt',interrogate:'Interrogation',vote:'Final accusation',reveal:'The reveal'};
+const HINT={intro:'Open the Me tab to read your secret identity. Never show your screen.',hunt:'Find the four hidden envelopes and scan their QR codes.',interrogate:'Question everyone face to face and look for contradictions.',vote:'Cast your private vote. The Lead Detective\'s vote is the official accusation.',reveal:'The truth comes out.'};
+const ROLE={lead:'Lead Detective',assistant:'Assistant Detective',murderer:'The Murderer',suspect:'Suspect'};
+const socket=io();let S=null,tab='case',stream=null,last='';
+function flash(t){const e=$('#toast');e.textContent=t;e.style.opacity=1;clearTimeout(flash.t);flash.t=setTimeout(()=>e.style.opacity=0,2800)}
+socket.on('connect',()=>{const s=localStorage.hunt&&JSON.parse(localStorage.hunt);if(s)socket.emit('rejoin',s,r=>{if(!r.ok){localStorage.removeItem('hunt');S=null;render()}})});
+socket.on('kicked',()=>{localStorage.removeItem('hunt');S=null;flash('The host removed you from the game.');render()});
+socket.on('state',s=>{const prev=S&&S.phase;if(prev&&s.phase!==prev&&navigator.vibrate)navigator.vibrate([200,100,200]);S=s;S.recv=Date.now();if(s.phase!==prev&&s.phase!=='lobby'){tab=s.phase==='intro'?'me':(s.phase==='vote'||s.phase==='reveal')?'verdict':'case'}render()});
+function enter(r){if(!r.ok)return flash(r.err);localStorage.hunt=JSON.stringify({code:r.code,pid:r.pid})}
+function create(){const name=$('#n').value.trim();if(!name)return flash('Enter your name.');socket.emit('create',{name},enter)}
+function join(){const name=$('#n').value.trim(),code=$('#c').value.trim().toUpperCase();if(!name||!code)return flash('Enter your name and the room code.');socket.emit('join',{name,code},enter)}
+function leave(){socket.emit('leave');localStorage.removeItem('hunt');S=null;tab='case';render()}
+function askLeave(){if(confirm('Leave this game?'))leave()}
+function go(t){tab=t;render()}
+function vote(id){socket.emit('vote',id)}
+function submitScan(tok){socket.emit('scan',tok,r=>flash(r.ok?r.msg:r.err))}
+function manual(){const v=$('#man').value;if(v)submitScan(v)}
+function sendChat(){const e=$('#ch');if(e.value.trim()){socket.emit('chat',e.value);e.value=''}}
+function stopScan(){if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}
+async function startScan(){
+  const v=$('#v');if(!v)return;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});v.srcObject=stream;await v.play();
+    const cv=document.createElement('canvas'),x=cv.getContext('2d',{willReadFrequently:true});
+    const loop=()=>{if(!stream)return;if(v.readyState===4&&v.videoWidth){cv.width=v.videoWidth;cv.height=v.videoHeight;x.drawImage(v,0,0);const d=x.getImageData(0,0,cv.width,cv.height),q=jsQR(d.data,d.width,d.height);if(q&&q.data!==last){last=q.data;submitScan(q.data);setTimeout(()=>last='',3000)}}requestAnimationFrame(loop)};loop();
+  }catch(e){flash('Camera unavailable. Enter the code under the QR instead.')}
+}
+const V={
+  case:()=>`<div class=card><h3>${esc(S.title)}</h3><p>${esc(S.intro)}</p><p class=mut>${HINT[S.phase]}</p></div>${S.team?`<div class=card><h3>Detective team</h3>${S.team.map(esc).join(', ')}</div>`:''}${S.isHost?`<div class=card><small>Host view</small><p>Evidence found: ${S.clues.length}/4. Votes in: ${S.votesIn}/${S.total}.</p></div>`:''}${(S.isHost||S.players.every(p=>!p.host||!p.on))&&S.phase!=='reveal'?`<button class=ghost onclick="socket.emit('skip')">Skip to next phase</button>`:''}<button class=ghost onclick="askLeave()">Leave game</button>`,
+  me:()=>`<div class=card><h3>${ROLE[S.me.role]}</h3><p>${esc(S.me.secret)}</p><small>Keep this hidden from the other players.</small></div>`,
+  scan:()=>`<div class=card><h3>Scan an envelope</h3><video id=v playsinline muted></video><input id=man placeholder="Or type the code under the QR"><button class=ghost onclick="manual()">Unlock with code</button></div>`,
+  vault:()=>S.clues.length?S.clues.map(c=>c.locked?`<div class=card><h3>${c.n}. ${esc(c.title)}</h3><p>Found by ${esc(c.by)}. Only the detectives can read this, so tell them.</p></div>`:`<div class=card><h3>${c.n}. ${esc(c.title)}</h3><p>${esc(c.text)}</p><small>Found by ${esc(c.by)}${c.vis==='detectives'?', detectives only':''}</small></div>`).join(''):'<div class=card>No evidence yet. Find and scan the envelopes.</div>',
+  cast:()=>S.cast.map(c=>`<div class=card><h3>${esc(c.name)}</h3><p>${esc(c.bio)}</p><small>Played by ${esc(c.player)}</small></div>`).join(''),
+  chat:()=>`<div class=card><h3>Detective chat</h3>${S.chat.map(m=>`<p><b>${esc(m.from)}:</b> ${esc(m.text)}</p>`).join('')||'<p class=mut>No messages yet.</p>'}<input id=ch placeholder="Message your team" onkeydown="if(event.key==='Enter')sendChat()"><button onclick="sendChat()">Send</button></div>`,
+  verdict:()=>{
+    if(S.phase==='reveal'&&S.result){const r=S.result;return `<div class=card><h2>${r.win==='detectives'?'The detectives win':'The murderer escapes'}</h2><p>The murderer was <b>${esc(r.murderer)}</b>, played by ${esc(r.mplayer)}.</p><p>The accusation named: <b>${esc(r.accused||'nobody')}</b>.</p></div><div class=card><h3>The proof</h3>${r.proof.map(x=>`<p>${esc(x)}</p>`).join('')}</div><div class=card><h3>Votes</h3>${r.tally.map(t=>`<p>${esc(t.name)}: ${t.count}</p>`).join('')||'<p>No votes were cast.</p>'}</div><div class=card><h3>Roles</h3>${r.roles.map(x=>`<p>${esc(x.name)}: ${ROLE[x.role]}</p>`).join('')}</div><button onclick="leave()">Back to start</button>`}
+    if(S.phase!=='vote')return '<div class=card><h3>Final verdict</h3><p>Voting opens in the final phase. Keep investigating.</p></div>';
+    if(S.voted)return `<div class=card><h3>Vote locked</h3><p>${S.votesIn} of ${S.total} votes in.</p></div>`;
+    return `<div class=card><h3>Who is the murderer?</h3>${S.cast.filter(c=>c.id!==S.me.id).map(c=>`<button class=ghost onclick="vote('${c.id}')">${esc(c.name)}</button>`).join('')}</div>`}
+};
+function render(){
+  stopScan();const a=$('#app'),keep=$('#ch')?$('#ch').value:'';
+  if(!S){a.innerHTML=`<div class=wrap style="padding-top:20px"><img class=hero src="/hero.jpg" alt="THE HUNT: Mentalist Edition. Observe. Deduce. Uncover."><details class=card><summary>How to play</summary><p>4 to 12 players, one phone each. Roles are secret: a Lead Detective, assistants, suspects and one murderer. Find the 4 hidden envelopes and scan their QR codes, then question everyone face to face. The evidence always points to exactly one suspect. Everyone votes in private, and the Lead Detective's vote decides.</p></details><div class=card><input id=n placeholder="Your name" maxlength=20><button onclick="create()">Create game</button><input id=c placeholder="Room code" maxlength=4 style="text-transform:uppercase"><button class=ghost onclick="join()">Join game</button></div></div>`;return}
+  if(S.phase==='lobby'){a.innerHTML=`<div class=wrap><div class=card><small>Room code</small><div class=code>${S.code}</div><p class=mut style="text-align:center">Friends join with this code.</p></div><div class=card><h3>Players (${S.players.length}/12)</h3>${S.players.map(p=>`<p>${esc(p.name)}${p.host?' (host)':''}${p.on?'':' <small>offline</small>'}${S.isHost&&!p.host?` <a onclick="socket.emit('kick','${p.id}')" style="color:#d33;cursor:pointer;float:right">remove</a>`:''}</p>`).join('')}</div>${S.isHost?`<div class=card><h3>Mystery</h3><select onchange="socket.emit('pick',this.value)"><option value=-1 ${S.pick===-1?'selected':''}>Random</option>${S.mysteries.map((m,i)=>`<option value=${i} ${S.pick===i?'selected':''}>${esc(m)}</option>`).join('')}</select></div><a href="/kit.html?room=${S.code}" target=_blank><button class=ghost>Print envelope kit</button></a><button onclick="socket.emit('start')" ${S.players.length<4?'disabled style="opacity:.5"':''}>${S.players.length<4?'Need at least 4 players':'Start game'}</button>`:'<p class=mut style="text-align:center">Waiting for the host to start.</p>'}<button class=ghost onclick="askLeave()">Leave game</button></div>`;return}
+  const tabs=[['case','Case'],['me','Me'],['scan','Scan'],['vault','Vault'],['cast','Suspects'],['chat','Chat'],['verdict','Verdict']].filter(t=>t[0]!=='chat'||S.chat);
+  a.innerHTML=`<div class=wrap><div class="card bar"><h3 style="margin:0">${PH[S.phase]}</h3><span class=timer id=t></span></div>${V[tab]()}</div><nav>${tabs.map(t=>`<a class="${t[0]===tab?'on':''}" onclick="go('${t[0]}')">${t[1]}</a>`).join('')}</nav>`;
+  if($('#ch'))$('#ch').value=keep;if(tab==='scan')startScan();tick();
+}
+function tick(){const e=$('#t');if(!e||!S||!S.deadline){if(e)e.textContent='';return}const l=Math.max(0,Math.round((S.deadline-S.now-(Date.now()-S.recv))/1000));e.textContent=Math.floor(l/60)+':'+String(l%60).padStart(2,'0')}
+setInterval(tick,500);render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js');
+</script></body></html>
